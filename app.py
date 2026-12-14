@@ -91,10 +91,22 @@ col3.metric("Speed of the rise vs. 1960s", f"{times_faster:.1f}x faster")
 
 
 # ---------- chart 1: line chart ----------
-st.subheader(f"CO₂ has gone up every year, from {first['co2']:.0f} to {last['co2']:.0f} ppm")
-st.write("""
+# "what if" line: where CO2 would be if it kept going up at the 1960s speed
+start_1960 = df_full[df_full["year"] == 1960]["co2"].mean()
+df["pace_1960s"] = start_1960 + rate_1960s * (df["decimal date"] - 1960.5)
+pace_df = df[df["year"] >= 1960]
+
+pace_end = pace_df["pace_1960s"].iloc[-1]
+trend_end = pace_df["trend"].iloc[-1]
+gap = trend_end - pace_end
+
+st.subheader(f"If CO₂ had kept rising at the 1960s speed, it would be about {pace_end:.0f} ppm today, "
+             f"not {trend_end:.0f}")
+st.write(f"""
 The light zigzag is the real reading each month. The dark line has the seasons taken out so you
-can see the overall trend. The line curves upward, which is the first hint that it's speeding up.
+can see the overall trend. The dashed gray line shows where CO₂ would be if it had kept going up
+at the 1960s speed ({rate_1960s:.2f} ppm a year). The real line curves away from it, and the gap is now
+about **{gap:.0f} ppm**. That gap is what "speeding up" looks like.
 """)
 
 fig1 = go.Figure()
@@ -102,9 +114,23 @@ fig1.add_trace(go.Scatter(x=df["date"], y=df["co2"], mode="lines",
                           line=dict(color=light_blue, width=1.5), name="Monthly reading"))
 fig1.add_trace(go.Scatter(x=df["date"], y=df["trend"], mode="lines",
                           line=dict(color=dark_blue, width=3), name="Trend (seasons removed)"))
+fig1.add_trace(go.Scatter(x=pace_df["date"], y=pace_df["pace_1960s"], mode="lines",
+                          line=dict(color="#777777", width=2.5, dash="dash"), name="1960s pace"))
+
+# labels right next to the lines instead of a legend
+last_date = df["date"].iloc[-1]
+fig1.add_annotation(x=last_date, y=trend_end, text=f"<b>Actual: {trend_end:.0f} ppm</b>",
+                    xanchor="left", showarrow=False, font=dict(color=dark_blue, size=15))
+fig1.add_annotation(x=last_date, y=pace_end, text=f"1960s pace: {pace_end:.0f} ppm",
+                    xanchor="left", showarrow=False, font=dict(color="#555555", size=15))
+fig1.add_annotation(x=pd.Timestamp("1972-01-01"), y=df[df["year"] == 1972]["co2"].max(),
+                    text="Monthly readings (light)<br>and trend (dark)", ax=-10, ay=-60,
+                    font=dict(size=13, color="#555555"))
+
 fig1.update_layout(yaxis_title="CO₂ (ppm)", xaxis_title="Year", font=dict(size=16),
-                   template="plotly_white", height=450,
-                   legend=dict(x=0.02, y=0.98))
+                   template="plotly_white", height=470, showlegend=False,
+                   margin=dict(r=170))
+fig1.update_xaxes(range=[df["date"].iloc[0], last_date])  # stop the axis at the last reading
 st.plotly_chart(fig1, use_container_width=True, theme=None)
 
 
@@ -155,13 +181,13 @@ st.plotly_chart(fig3, use_container_width=True, theme=None)
 
 
 # ---------- chart 4: heatmap ----------
-st.subheader("Every month since 1958 in one picture: the colors keep getting brighter")
+st.subheader("Every month since 1959 in one picture: the colors keep getting brighter")
 st.write("""
 Each row is a year and each column is a month. Dark blue means less CO₂ and yellow means more.
 Going across a row you can see the seasons. Going down, every year is brighter than the one before.
 """)
 
-grid = df.pivot(index="year", columns="month", values="co2")
+grid = df_full.pivot(index="year", columns="month", values="co2")  # full years only
 fig4 = px.imshow(grid, x=months, color_continuous_scale="Cividis", aspect="auto",
                  labels=dict(x="Month", y="Year", color="CO₂ (ppm)"))
 fig4.update_layout(font=dict(size=16), height=800)
